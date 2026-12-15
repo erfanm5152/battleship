@@ -3,6 +3,15 @@
 #include <string.h>
 #include <stdbool.h>
 #include <time.h>
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
+
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #define MAX_USER 100
 #define MAX_PLAYER 1000
 #define NAGHSHE 10
@@ -12,7 +21,7 @@ typedef struct {
     int satr,soton;
 }mokhtasat;
 
-typedef struct {
+typedef struct keshti {
     int size;
     mokhtasat k[MAX_SIZE_KASHTI];
     char khod_kashti[MAX_SIZE_KASHTI];
@@ -38,7 +47,7 @@ typedef struct {
 
 
 
-void show11();
+void show11(void);
 void delete_linked_list(player**harif,player *bazikon,int adad_delete);
 void print_linked_list(player bazikon);
 ///global متغیر های
@@ -50,23 +59,91 @@ player bot;
 player player1_load;
 player player2_load;
 
-keshti *create_keshti(int size){
-    keshti *temp=(keshti*)malloc(sizeof(keshti));
-    if (temp==NULL){exit(-100);}
-    temp->size=size;
-    temp->k->satr=-1;
-    temp->k->soton=-1;
-    int i;
-    for ( i = 0; i <size ; i++) {
-        temp->khod_kashti[i]='K';
+static bool interactive_console(void) {
+#ifdef _WIN32
+    return _isatty(_fileno(stdin)) && _isatty(_fileno(stdout));
+#else
+    return isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
+#endif
+}
+
+static void clear_screen(void) {
+    if (!interactive_console()) {
+        return;
     }
-    temp->khod_kashti[i]='\0';
-    temp->next=NULL;
-    return temp;
+#ifdef _WIN32
+    system("cls");
+#else
+    fputs("\033[2J\033[H", stdout);
+    fflush(stdout);
+#endif
+}
+
+static bool read_line(char *line, size_t capacity) {
+    fflush(stdout);
+    if (fgets(line, capacity, stdin) == NULL) {
+        exit(ferror(stdin) ? EXIT_FAILURE : EXIT_SUCCESS);
+    }
+
+    size_t length = strcspn(line, "\r\n");
+    if (line[length] != '\0') {
+        line[length] = '\0';
+        return true;
+    }
+
+    int next = getchar();
+    if (next == '\n' || next == EOF) {
+        return true;
+    }
+    while (next != '\n' && next != EOF) {
+        next = getchar();
+    }
+    return false;
+}
+
+static int read_number(void) {
+    char line[64];
+    for (;;) {
+        if (read_line(line, sizeof(line))) {
+            errno = 0;
+            char *end;
+            long result = strtol(line, &end, 10);
+            if (end != line && errno == 0 && result >= INT_MIN && result <= INT_MAX) {
+                while (isspace((unsigned char)*end)) {
+                    end++;
+                }
+                if (*end == '\0') {
+                    return (int)result;
+                }
+            }
+        }
+        printf("Enter a whole number: ");
+    }
+}
+
+static void pause_screen(void) {
+    if (interactive_console()) {
+        char line[16];
+        puts("Press Enter to continue...");
+        read_line(line, sizeof(line));
+    }
 }
 
 
 
+keshti *create_keshti(int size) {
+    keshti *ship = calloc(1, sizeof(*ship));
+    if (ship == NULL) {
+        perror("Could not allocate a ship");
+        exit(EXIT_FAILURE);
+    }
+    ship->size = size;
+    for (int i = 0; i < size; i++) {
+        ship->k[i] = (mokhtasat){-1, -1};
+        ship->khod_kashti[i] = 'K';
+    }
+    return ship;
+}
 
 void sakhte_keshtiha(player*bazikon){
     bazikon->head=create_keshti(1);
@@ -115,6 +192,7 @@ void create_board(player *bazikon){
 
 
 bool ghabel_jaygozari_bodan_kashtiha(player*bazikon,int ebteda_satr,int ebteda_soton,int enteha_satr,int enteha_soton,int size){
+    if (ebteda_satr<0||ebteda_satr>9||ebteda_soton<0||ebteda_soton>9||enteha_satr<0||enteha_satr>9||enteha_soton<0||enteha_soton>9){return false;}
     if (bazikon->naghshe[ebteda_satr][ebteda_soton][0]=='W'||bazikon->naghshe[ebteda_satr][ebteda_soton][0]=='K'){return false;}
     if (size==1){
         if (ebteda_satr<0||ebteda_satr>9||ebteda_soton>9||ebteda_satr<0){return false;}
@@ -139,6 +217,7 @@ bool ghabel_jaygozari_bodan_kashtiha(player*bazikon,int ebteda_satr,int ebteda_s
             }
         }
     }
+    return false;
 }
 //تشخیص درست بودن یا نبودن خونه های کشتی
 int minimum(int a,int b){
@@ -164,9 +243,8 @@ void gharar_dadan_w_atraf_keshtiha(player*bazikon){
 void put_ships(player*bazikon){
     show11();
     int adad_switch;
-    scanf("%d",&adad_switch);
-    system("cls");
-    getchar();
+    adad_switch = read_number();
+    clear_screen();
     keshti *curr=bazikon->head;
     int satr_ebteda,soton_ebteda,soton_enteha,satr_enteha;
     switch (adad_switch) {
@@ -178,13 +256,11 @@ void put_ships(player*bazikon){
                 print_naghshe(bazikon->naghshe,0);
                 printf("kashti be tol 1:\n");
                 printf("\tsatr: ");
-                scanf("%d",&satr_ebteda);
-                getchar();
+                satr_ebteda = read_number();
                 printf("\tsoton: ");
-                scanf("%d",&soton_ebteda);
-                system("cls");
-                getchar();
-                if (ghabel_jaygozari_bodan_kashtiha(bazikon,satr_ebteda,soton_ebteda,satr_enteha,soton_enteha,1)){
+                soton_ebteda = read_number();
+                clear_screen();
+                if (ghabel_jaygozari_bodan_kashtiha(bazikon,satr_ebteda,soton_ebteda,satr_ebteda,soton_ebteda,1)){
                     bazikon->naghshe[satr_ebteda][soton_ebteda][0]='K';
                     curr->k[0].satr=satr_ebteda;
                     curr->k[0].soton=soton_ebteda;
@@ -192,7 +268,7 @@ void put_ships(player*bazikon){
                     gharar_dadan_w_atraf_keshtiha(bazikon);
                 }
                 else{
-                    system("cls");
+                    clear_screen();
                     printf("in mahal ghabel jay gozari nist.\n");
                     goto lab1;
                 }
@@ -202,18 +278,14 @@ void put_ships(player*bazikon){
                 print_naghshe(bazikon->naghshe,0);
                 printf("kashti be tol 2:\n");
                 printf("\tsatre ebteda: ");
-                scanf("%d",&satr_ebteda);
-                getchar();
+                satr_ebteda = read_number();
                 printf("\tsoton ebteda: ");
-                scanf("%d",&soton_ebteda);
-                getchar();
+                soton_ebteda = read_number();
                 printf("\tsatre enteha: ");
-                scanf("%d",&satr_enteha);
-                getchar();
+                satr_enteha = read_number();
                 printf("\tsoton enteha: ");
-                scanf("%d",&soton_enteha);
-                getchar();
-                system("cls");
+                soton_enteha = read_number();
+                clear_screen();
                 if (ghabel_jaygozari_bodan_kashtiha(bazikon,satr_ebteda,soton_ebteda,satr_enteha,soton_enteha,2)){
                     bazikon->naghshe[satr_ebteda][soton_ebteda][0]='K';
                     bazikon->naghshe[satr_enteha][soton_enteha][0]='K';
@@ -226,7 +298,7 @@ void put_ships(player*bazikon){
                     gharar_dadan_w_atraf_keshtiha(bazikon);
                 }
                 else{
-                    system("cls");
+                    clear_screen();
                     printf("in mahal ghabel jay gozari nist.\n");
                     goto lab2;
                 }
@@ -236,18 +308,14 @@ void put_ships(player*bazikon){
                 print_naghshe(bazikon->naghshe,0);
                 printf("kashti be tol 3:\n");
                 printf("\tsatre ebteda: ");
-                scanf("%d",&satr_ebteda);
-                getchar();
+                satr_ebteda = read_number();
                 printf("\tsoton ebteda: ");
-                scanf("%d",&soton_ebteda);
-                getchar();
+                soton_ebteda = read_number();
                 printf("\tsatre enteha: ");
-                scanf("%d",&satr_enteha);
-                getchar();
+                satr_enteha = read_number();
                 printf("\tsoton enteha: ");
-                scanf("%d",&soton_enteha);
-                getchar();
-                system("cls");
+                soton_enteha = read_number();
+                clear_screen();
                 if (ghabel_jaygozari_bodan_kashtiha(bazikon,satr_ebteda,soton_ebteda,satr_enteha,soton_enteha,3)){
                     int j=0;
                     if (satr_enteha == satr_ebteda){
@@ -268,7 +336,7 @@ void put_ships(player*bazikon){
                     gharar_dadan_w_atraf_keshtiha(bazikon);
                 }
                 else{
-                    system("cls");
+                    clear_screen();
                     printf("in mahal ghabel jay gozari nist.\n");
                     goto lab3;
                 }
@@ -278,18 +346,14 @@ void put_ships(player*bazikon){
                 print_naghshe(bazikon->naghshe,0);
                 printf("kashti be tol 5:\n");
                 printf("\tsatre ebteda: ");
-                scanf("%d",&satr_ebteda);
-                getchar();
+                satr_ebteda = read_number();
                 printf("\tsoton ebteda: ");
-                scanf("%d",&soton_ebteda);
-                getchar();
+                soton_ebteda = read_number();
                 printf("\tsatre enteha: ");
-                scanf("%d",&satr_enteha);
-                getchar();
+                satr_enteha = read_number();
                 printf("\tsoton enteha: ");
-                scanf("%d",&soton_enteha);
-                getchar();
-                system("cls");
+                soton_enteha = read_number();
+                clear_screen();
                 if (ghabel_jaygozari_bodan_kashtiha(bazikon,satr_ebteda,soton_ebteda,satr_enteha,soton_enteha,5)){
                     int j=0;
                     if (satr_enteha==satr_ebteda){
@@ -311,7 +375,7 @@ void put_ships(player*bazikon){
                     gharar_dadan_w_atraf_keshtiha(bazikon);
                 }
                 else{
-                    system("cls");
+                    clear_screen();
                     printf("in mahal ghabel jay gozari nist.\n");
                     goto lab4;
                 }
@@ -348,59 +412,68 @@ void show5(){
 }//منو تنطیمات
 
 
-bool search(FILE *user,char *new){
-    rewind(user);
-    player temp;
-    while (fread(&temp,sizeof(player),1,user)>0){
-        if (strcmp(temp.user,new)==0 || strcmp(new,"BOT")==0){return false;}
+static bool available_name(FILE *users, const char *name) {
+    if (name[strspn(name, " \t")] == '\0' || strcmp(name, "BOT") == 0) {
+        return false;
+    }
+    rewind(users);
+    player record;
+    while (fread(&record, sizeof(record), 1, users) == 1) {
+        record.user[MAX_USER - 1] = '\0';
+        if (strcmp(record.user, name) == 0) {
+            return false;
+        }
     }
     return true;
-}//جست و جو در بین یوزر ها
+}
 
-player chose_user(FILE *user){
-    int adad_switch;
-    player temp,natige;
-    lab1:
-    show1();
-    scanf("%d",&adad_switch);
-    system("cls");
-    getchar();
-    switch (adad_switch) {
-        case 1:
-            rewind(user);
+static player chose_user(FILE *users) {
+    for (;;) {
+        show1();
+        int choice = read_number();
+        clear_screen();
+        if (choice == 1) {
+            rewind(users);
             int i = 1;
-            printf("  %-30s %s\n","USER","SEKE");
-            while (fread(&temp, sizeof(player), 1, user) > 0) {
-                printf("%d)%-30s %d\n", i, temp.user,temp.seke);
-                i++;
+            player record;
+            printf("  %-30s %s\n", "USER", "SEKE");
+            while (fread(&record, sizeof(record), 1, users) == 1) {
+                record.user[MAX_USER - 1] = '\0';
+                printf("%d)%-30s %d\n", i++, record.user, record.seke);
+            }
+            if (i == 1) {
+                puts("No existing users. Create a new user first.");
+                continue;
             }
             printf("adad user mored nadzar ra entekhab konid (baraye bargasht -1 ): \n");
-            scanf("%d",&adad_switch);
-            if (adad_switch==-1){ goto lab1;}
-            system("cls");
-            fseek(user,(adad_switch-1)*sizeof(player),SEEK_SET);
-            fread(&natige,sizeof(player),1,user);
-            return natige;
-        case 2:
-
+            int selected = read_number();
+            if (selected < 1 || selected >= i ||
+                fseek(users, (long)(selected - 1) * (long)sizeof(record), SEEK_SET) != 0 ||
+                fread(&record, sizeof(record), 1, users) != 1) {
+                continue;
+            }
+            record.user[MAX_USER - 1] = '\0';
+            record.head = NULL;
+            return record;
+        }
+        if (choice == 2) {
             printf("new user: ");
-            char new_user[MAX_USER];
-            fflush(stdin);
-            gets(new_user);
-            player new;
-            if (search(user,new_user)){
-                strcpy(new.user,new_user);
-                new.seke=0;
-                fwrite(&new,sizeof(player),1,user);
-                system("cls");
-                return new;
+            player record = {0};
+            if (!read_line(record.user, sizeof(record.user)) ||
+                !available_name(users, record.user)) {
+                puts("Choose a non-empty, unique name (up to 99 characters; BOT is reserved).");
+                continue;
             }
-            else{
-                printf("in user vojod darad.\n");
-                goto lab1;
+            if (fseek(users, 0, SEEK_END) != 0 ||
+                fwrite(&record, sizeof(record), 1, users) != 1 || fflush(users) != 0) {
+                perror("Could not create a user");
+                exit(EXIT_FAILURE);
             }
+            clear_screen();
+            return record;
+        }
     }
-}//برای انتخاب کردن یوزر
+}
 
 void play_with_friend(FILE*user){
     printf("first player:\n");
@@ -410,8 +483,8 @@ void play_with_friend(FILE*user){
     put_ships(&player1);
     print_naghshe(player1.naghshe,0);
     printf("naghshe player1: %s\n",player1.user);
-    system("pause");
-    system("cls");
+    pause_screen();
+    clear_screen();
     printf("second player:\n");
     lab5:
     player2=chose_user(user);
@@ -425,8 +498,8 @@ void play_with_friend(FILE*user){
     put_ships(&player2);
     print_naghshe(player2.naghshe,0);
     printf("naghshe player2: %s\n",player2.user);
-    system("pause");
-    system("cls");
+    pause_screen();
+    clear_screen();
 }//برای ایجاد player1 و player2  در بازی دو نفره
 
 void print_player(player bazikon){//برای دیباگ کردن
@@ -529,6 +602,7 @@ bool emal_taghir_dar_khane_entekhab_shode(player*harif ,int satr,int soton){//د
         harif->naghshe[satr][soton][1]='x';
         return false;
     }
+    return false;
 }
 int gameloop(player **bazikon1,player **bazikon2){//وضعیت بازی را نشان میدهد.
     player **bazikon,**harif;
@@ -543,22 +617,20 @@ int gameloop(player **bazikon1,player **bazikon2){//وضعیت بازی را ن�
             harif = bazikon1;
         }
         lab6:
-        system("cls");
+        clear_screen();
         printf("*** BARAYE KHOROJ AZ BAZI -1 RA DAR SATR YA SOTON VARED KONID ***\n");
         print_naghshe((*harif)->naghshe,1);
         printf("user %s khanei ra entekhab konid :\n",(*bazikon)->user);
         printf("\tsatr: ");
-        scanf("%d",&satr);
-        getchar();
+        satr = read_number();
         if (satr==-1){return 10;}//ناتمام
         printf("\tsoton: ");
-        scanf("%d",&soton);
-        getchar();
+        soton = read_number();
         if (soton==-1){return 10;}//ناتمام
         if (dorost_bodan_khone_entekhabi(**harif,satr,soton)==false){
             printf("khone entekhab shode mojaz nist.\n"
                    "khane digari ra entekhab konid.\n");
-            system("pause");//برای نمایش درست
+            pause_screen();//برای نمایش درست
             goto lab6;
         }
         if ((a=emal_taghir_dar_khane_entekhab_shode(*harif,satr,soton)) == false){nobat++;}
@@ -566,24 +638,24 @@ int gameloop(player **bazikon1,player **bazikon2){//وضعیت بازی را ن�
         ghara_dadan_W_dar_naghshe_harif(*harif);
         print_naghshe((*harif)->naghshe,1);
         if (a==false){
-            system("cls");
+            clear_screen();
             print_naghshe((*harif)->naghshe,1);
-            system("pause");
+            pause_screen();
         }//برای نمایش
     }
-    system("cls");
+    clear_screen();
     if ((*bazikon1)->head!=NULL){
         printf("%s barande shod!!!!!!\n"
                "tabrik.\n",(*bazikon1)->user);
         (*bazikon2)->seke=(*bazikon2)->seke/2;
-        system("pause");
+        pause_screen();
         return 1;//پلیر 1 برده است
     }
     else{
         printf("%s barande shod!!!!!!\n"
                "tabrik.\n",(*bazikon2)->user);
         (*bazikon1)->seke=(*bazikon1)->seke/2;
-        system("pause");
+        pause_screen();
         return 2;//پلیر 2 برده است
     }
 }
@@ -600,7 +672,7 @@ mokhtasat entekhab_khane_bot(){
 int game_loop_bot(player**bazikon1,player**bazikon2){
     player **bazikon,**harif;
     bool a;
-    system("cls");
+    clear_screen();
     int satr,soton;
     while ((*bazikon1)->head != NULL && (*bazikon2)->head != NULL) {
         if (nobat % 2 == 0) {
@@ -621,29 +693,27 @@ int game_loop_bot(player**bazikon1,player**bazikon2){
             if (emal_taghir_dar_khane_entekhab_shode(*harif,hadaf.satr,hadaf.soton) == false){nobat++;}
             gharar_dadan_C_ha(harif,*bazikon);
             ghara_dadan_W_dar_naghshe_harif(*harif);
-            system("cls");
+            clear_screen();
             printf("entekhab bot: \n");
             print_naghshe((*harif)->naghshe,1);
-            system("pause");
+            pause_screen();
         }
         else{
             lab9:
-            system("cls");
+            clear_screen();
             printf("*** BARAYE KHOROJ AZ BAZI -1 RA DAR SATR YA SOTON VARED KONID ***\n");
             print_naghshe((*harif)->naghshe,1);
             printf("user %s khanei ra entekhab konid :\n",(*bazikon)->user);
             printf("\tsatr: ");
-            scanf("%d",&satr);
-            getchar();
+            satr = read_number();
             if (satr==-1){return 10;}//ناتمام
             printf("\tsoton: ");
-            scanf("%d",&soton);
-            getchar();
+            soton = read_number();
             if (soton==-1){return 10;}//ناتمام
             if (dorost_bodan_khone_entekhabi(**harif,satr,soton)==false){
                 printf("khone entekhab shode mojaz nist.\n"
                        "khane digari ra entekhab konid.\n");
-                system("pause");
+                pause_screen();
                 goto lab9;
             }
             if ((a=emal_taghir_dar_khane_entekhab_shode(*harif,satr,soton)) == false){nobat++;}
@@ -651,25 +721,25 @@ int game_loop_bot(player**bazikon1,player**bazikon2){
             ghara_dadan_W_dar_naghshe_harif(*harif);
             print_naghshe((*harif)->naghshe,1);
             if (a==false){
-                system("cls");
+                clear_screen();
                 print_naghshe((*harif)->naghshe,1);
-                system("pause");
+                pause_screen();
             }//برای نمایش
         }
     }
-    system("cls");
+    clear_screen();
     if ((*bazikon1)->head!=NULL){
         printf("%s barande shod!!!!!!\n"
                "tabrik.\n",(*bazikon1)->user);
         (*bazikon2)->seke=(*bazikon2)->seke/2;
-        system("pause");
+        pause_screen();
         return 1;//پلیر 1 برده است
     }
     else{
         printf("%s barande shod!!!!!!\n"
                "tabrik.\n",(*bazikon2)->user);
         (*bazikon1)->seke=(*bazikon1)->seke/2;
-        system("pause");
+        pause_screen();
         return 2;//پلیر 2 (bot)برده است
     }
 }
@@ -788,9 +858,9 @@ void update_user(FILE *fuser,player *bazikon){/// مشکل دارد
     fclose(fuser);
 }
 
-int compare(void*i1,void*i2){
-    player a= *((player*)i1);
-    player b= *((player*)i2);
+int compare(const void*i1,const void*i2){
+    player a= *((const player*)i1);
+    player b= *((const player*)i2);
     return a.seke>b.seke?-1:(a.seke==b.seke)?0:1;
 }
 
@@ -832,7 +902,7 @@ void sakhte_bot(FILE*fbot,FILE*fkeshti_bot){
 
 int main() {
     lab:  ;
-    system("cls");
+    clear_screen();
     FILE *fuser=fopen("user.bin","a+b");
     FILE *fsave=fopen("save.bin","a+b");
     FILE *fsave_tamam=fopen("save tamam.bin","a+b");
@@ -845,8 +915,8 @@ int main() {
     save a;//برای چک کردن خالی بودن فایل save
     int adad_switch;
     int adad_akharin_bazi;
-    scanf("%d",&adad_switch);
-    system("cls");
+    adad_switch = read_number();
+    clear_screen();
     switch (adad_switch) {
         case 1:
             play_with_friend(fuser);
@@ -894,14 +964,13 @@ int main() {
         lab7:
             if (fread(&a,sizeof(save),1,fsave)<1){
                 printf("savei vojod nadarad.\n");
-                system("pause");
+                pause_screen();
                 goto lab;
             }
             print_save_file(fsave);
             printf("shomare bazi morede nazar ra vared konid(baraye bargasht -1 ra vared konid): \n");
-            scanf("%d",&adad_switch);
+            adad_switch = read_number();
             if (adad_switch==-1){ goto lab;}
-            fflush(stdin);
             save_bazi=entekhab_bazi(fsave,adad_switch);
             if (save_bazi.vaziyat_bazi!=10){
                 printf("in bazi be payan reside ast.\n"
@@ -941,7 +1010,7 @@ int main() {
         case 4://load last game
             if (fread(&a,sizeof(save),1,fsave)<1){
                 printf("savei vojod nadarad.\n");
-                system("pause");
+                pause_screen();
                 goto lab;
             }
             adad_akharin_bazi=print_save_file(fsave);
@@ -985,14 +1054,14 @@ int main() {
             break;
         case 5://setting
             show5();
-            system("pause");
+            pause_screen();
             break;
         case 6://scoreboard
             score_board(fuser);
             printf("tarikhche bazihaye tamam shode: \n");
             print_save_file(fsave_tamam);
             printf("\n\n\n\n");
-            system("pause");
+            pause_screen();
             break;
         case 7: //exit
             exit(10);
