@@ -49,7 +49,7 @@ typedef struct {
 
 void show11(void);
 void print_linked_list(player bazikon);
-///global متغیر های
+// Shared game state.
 int nobat;
 save save_bazi;
 player player1;
@@ -167,7 +167,7 @@ void sakhte_keshtiha(player*bazikon){
     }
     temp=create_keshti(5);
     curr->next=temp;
-}//برای ساخت لینک لیستی از کشتی های هر بازیکن
+}// Builds each player's linked fleet.
 
 void print_naghshe(char naghshe[NAGHSHE][NAGHSHE][2],int n){
     printf("\\ ");
@@ -191,7 +191,7 @@ void create_board(player *bazikon){
             bazikon->naghshe[i][j][1]='-';
         }
     }
-}//ساخت صفحه خالی بازی
+}// Initializes an empty board.
 
 
 
@@ -311,17 +311,17 @@ void put_ships(player *owner) {
     for (keshti *ship = owner->head; ship != NULL; ship = ship->next) {
         for (;;) {
             print_naghshe(owner->naghshe, 0);
-            printf("kashti be tol %d:\n", ship->size);
-            printf(ship->size == 1 ? "\tsatr: " : "\tsatre ebteda: ");
+            printf("Place a ship of length %d:\n", ship->size);
+            printf(ship->size == 1 ? "\tRow: " : "\tStart row: ");
             int row = read_number();
-            printf(ship->size == 1 ? "\tsoton: " : "\tsoton ebteda: ");
+            printf(ship->size == 1 ? "\tColumn: " : "\tStart column: ");
             int column = read_number();
             int end_row = row;
             int end_column = column;
             if (ship->size > 1) {
-                printf("\tsatre enteha: ");
+                printf("\tEnd row: ");
                 end_row = read_number();
-                printf("\tsoton enteha: ");
+                printf("\tEnd column: ");
                 end_column = read_number();
             }
             clear_screen();
@@ -329,7 +329,7 @@ void put_ships(player *owner) {
                 place_ship(owner, ship, row, column, end_row, end_column);
                 break;
             }
-            puts("in mahal ghabel jay gozari nist.");
+            puts("A ship cannot be placed there.");
         }
     }
 }
@@ -342,22 +342,22 @@ void show(void) {
            "5. Settings (placeholder)\n"
            "6. Score Board\n"
            "7. Exit\n");
-}//منو اصلی
+}// Main menu.
 void show1(void) {
-    printf("choose user\n"
-           "\t1. choose from available users\n"
-           "\t2. new user\n");
-}//منو گزینه یک
+    printf("Choose a player profile\n"
+           "\t1. Choose an existing profile\n"
+           "\t2. New profile\n");
+}// Profile selection menu.
 void show11(void) {
-    printf("2. put ships\n"
+    printf("Place ships\n"
            "\t1. Auto\n"
            "\t2. Manual\n");
-}//ادامه منو
+}// Ship placement menu.
 void show5(void) {
     printf("\t1. ships \n"
            "\t2. map size\n"
            "\t3. theme (bonus)\n");
-}//منو تنطیمات
+}// Original settings menu.
 
 
 
@@ -385,16 +385,16 @@ static player chose_user(FILE *users) {
             rewind(users);
             int i = 1;
             player record;
-            printf("  %-30s %s\n", "USER", "SEKE");
+            printf("  %-30s %s\n", "PLAYER", "POINTS");
             while (fread(&record, sizeof(record), 1, users) == 1) {
                 record.user[MAX_USER - 1] = '\0';
                 printf("%d)%-30s %d\n", i++, record.user, record.seke);
             }
             if (i == 1) {
-                puts("No existing users. Create a new user first.");
+                puts("No existing users. Create a new profile first.");
                 continue;
             }
-            printf("adad user mored nadzar ra entekhab konid (baraye bargasht -1 ): \n");
+            printf("Enter a player number or -1 to go back.\n");
             int selected = read_number();
             if (selected < 1 || selected >= i ||
                 fseek(users, (long)(selected - 1) * (long)sizeof(record), SEEK_SET) != 0 ||
@@ -406,7 +406,7 @@ static player chose_user(FILE *users) {
             return record;
         }
         if (choice == 2) {
-            printf("new user: ");
+            printf("New profile: ");
             player record = {0};
             if (!read_line(record.user, sizeof(record.user)) ||
                 !available_name(users, record.user)) {
@@ -425,38 +425,38 @@ static player chose_user(FILE *users) {
 }
 
 void play_with_friend(FILE*user){
-    printf("first player:\n");
+    printf("First player\n");
     player1=chose_user(user);
     create_board(&player1);
     sakhte_keshtiha(&player1);
     put_ships(&player1);
     print_naghshe(player1.naghshe,0);
-    printf("naghshe player1: %s\n",player1.user);
+    printf("Board for %s\n",player1.user);
     pause_screen();
     clear_screen();
-    printf("second player:\n");
+    printf("Second player\n");
     lab5:
     player2=chose_user(user);
     if (strcmp(player1.user,player2.user)==0){
-        printf("in user ghablan entekhab shode.\n"
-               "user digari ra entekhab konid.\n");
+        printf("That profile is already in use.\n"
+               "Choose another profile.\n");
         goto lab5;
     }
     create_board(&player2);
     sakhte_keshtiha(&player2);
     put_ships(&player2);
     print_naghshe(player2.naghshe,0);
-    printf("naghshe player2: %s\n",player2.user);
+    printf("Board for %s\n",player2.user);
     pause_screen();
     clear_screen();
-}//برای ایجاد player1 و player2  در بازی دو نفره
+}// Sets up both players in a local match.
 
-void print_player(player bazikon){//برای دیباگ کردن
+void print_player(player bazikon){// Debug output.
     puts(bazikon.user);
     printf("%d\n",bazikon.seke);
-    printf("naghshe 0:\n");
+    printf("Your board\n");
     print_naghshe(bazikon.naghshe,0);
-    printf("naghshe 1:\n");
+    printf("Opponent view\n");
     print_naghshe(bazikon.naghshe,1);
     print_linked_list(bazikon);
 
@@ -494,7 +494,7 @@ void print_linked_list(player bazikon){
         i++;
         curr=curr->next;
     }
-}///برای دیباگ کردن
+}/// Debug output.
 
 
 void gharar_dadan_C_ha(player **harif, player *bazikon) {
@@ -521,7 +521,7 @@ void gharar_dadan_C_ha(player **harif, player *bazikon) {
     }
 }
 
-bool emal_taghir_dar_khane_entekhab_shode(player*harif ,int satr,int soton){//در صورتی که خانه انتخاب شده کشتی باشد true بر میگرداند.
+bool emal_taghir_dar_khane_entekhab_shode(player*harif ,int satr,int soton){// Returns true when the shot hits a ship.
     if (harif->naghshe[satr][soton][0]=='W'){
         harif->naghshe[satr][soton][1]='W';
         return false;
@@ -533,7 +533,7 @@ bool emal_taghir_dar_khane_entekhab_shode(player*harif ,int satr,int soton){//د
     harif->naghshe[satr][soton][1]='x';
     return false;
 }
-int gameloop(player **bazikon1,player **bazikon2){//وضعیت بازی را نشان میدهد.
+int gameloop(player **bazikon1,player **bazikon2){// Plays a local two-player match.
     player **bazikon,**harif;
     int satr,soton;
     bool a;
@@ -547,19 +547,19 @@ int gameloop(player **bazikon1,player **bazikon2){//وضعیت بازی را ن�
         }
         lab6:
         clear_screen();
-        printf("*** BARAYE KHOROJ AZ BAZI -1 RA DAR SATR YA SOTON VARED KONID ***\n");
+        printf("Enter -1 for either coordinate to save and return to the menu.\n");
         print_naghshe((*harif)->naghshe,1);
-        printf("user %s khanei ra entekhab konid :\n",(*bazikon)->user);
-        printf("\tsatr: ");
+        printf("%s, choose a target.\n",(*bazikon)->user);
+        printf("\tRow: ");
         satr = read_number();
-        if (satr==-1){return 10;}//ناتمام
-        printf("\tsoton: ");
+        if (satr==-1){return 10;}// Return to the menu with the match in progress.
+        printf("\tColumn: ");
         soton = read_number();
-        if (soton==-1){return 10;}//ناتمام
+        if (soton==-1){return 10;}// Return to the menu with the match in progress.
         if (dorost_bodan_khone_entekhabi(**harif,satr,soton)==false){
-            printf("khone entekhab shode mojaz nist.\n"
-                   "khane digari ra entekhab konid.\n");
-            pause_screen();//برای نمایش درست
+            printf("That cell is unavailable.\n"
+                   "Choose another cell.\n");
+            pause_screen();// Allow time to read the board.
             goto lab6;
         }
         if ((a=emal_taghir_dar_khane_entekhab_shode(*harif,satr,soton)) == false){nobat++;}
@@ -570,22 +570,22 @@ int gameloop(player **bazikon1,player **bazikon2){//وضعیت بازی را ن�
             clear_screen();
             print_naghshe((*harif)->naghshe,1);
             pause_screen();
-        }//برای نمایش
+        }// Show the board before changing turns.
     }
     clear_screen();
     if ((*bazikon1)->head!=NULL){
-        printf("%s barande shod!!!!!!\n"
-               "tabrik.\n",(*bazikon1)->user);
+        printf("%s wins!\n"
+               "Congratulations.\n",(*bazikon1)->user);
         (*bazikon2)->seke=(*bazikon2)->seke/2;
         pause_screen();
-        return 1;//پلیر 1 برده است
+        return 1;// The first player won.
     }
     else{
-        printf("%s barande shod!!!!!!\n"
-               "tabrik.\n",(*bazikon2)->user);
+        printf("%s wins!\n"
+               "Congratulations.\n",(*bazikon2)->user);
         (*bazikon1)->seke=(*bazikon1)->seke/2;
         pause_screen();
-        return 2;//پلیر 2 برده است
+        return 2;// The second player won.
     }
 }
 
@@ -621,25 +621,25 @@ int game_loop_bot(player**bazikon1,player**bazikon2){
             gharar_dadan_C_ha(harif,*bazikon);
             ghara_dadan_W_dar_naghshe_harif(*harif);
             clear_screen();
-            printf("entekhab bot: \n");
+            printf("The bot fired:\n");
             print_naghshe((*harif)->naghshe,1);
             pause_screen();
         }
         else{
             lab9:
             clear_screen();
-            printf("*** BARAYE KHOROJ AZ BAZI -1 RA DAR SATR YA SOTON VARED KONID ***\n");
+            printf("Enter -1 for either coordinate to save and return to the menu.\n");
             print_naghshe((*harif)->naghshe,1);
-            printf("user %s khanei ra entekhab konid :\n",(*bazikon)->user);
-            printf("\tsatr: ");
+            printf("%s, choose a target.\n",(*bazikon)->user);
+            printf("\tRow: ");
             satr = read_number();
-            if (satr==-1){return 10;}//ناتمام
-            printf("\tsoton: ");
+            if (satr==-1){return 10;}// Return to the menu with the match in progress.
+            printf("\tColumn: ");
             soton = read_number();
-            if (soton==-1){return 10;}//ناتمام
+            if (soton==-1){return 10;}// Return to the menu with the match in progress.
             if (dorost_bodan_khone_entekhabi(**harif,satr,soton)==false){
-                printf("khone entekhab shode mojaz nist.\n"
-                       "khane digari ra entekhab konid.\n");
+                printf("That cell is unavailable.\n"
+                       "Choose another cell.\n");
                 pause_screen();
                 goto lab9;
             }
@@ -651,23 +651,23 @@ int game_loop_bot(player**bazikon1,player**bazikon2){
                 clear_screen();
                 print_naghshe((*harif)->naghshe,1);
                 pause_screen();
-            }//برای نمایش
+            }// Show the board before changing turns.
         }
     }
     clear_screen();
     if ((*bazikon1)->head!=NULL){
-        printf("%s barande shod!!!!!!\n"
-               "tabrik.\n",(*bazikon1)->user);
+        printf("%s wins!\n"
+               "Congratulations.\n",(*bazikon1)->user);
         (*bazikon2)->seke=(*bazikon2)->seke/2;
         pause_screen();
-        return 1;//پلیر 1 برده است
+        return 1;// The first player won.
     }
     else{
-        printf("%s barande shod!!!!!!\n"
-               "tabrik.\n",(*bazikon2)->user);
+        printf("%s wins!\n"
+               "Congratulations.\n",(*bazikon2)->user);
         (*bazikon1)->seke=(*bazikon1)->seke/2;
         pause_screen();
-        return 2;//پلیر 2 (bot)برده است
+        return 2;// The second player won.
     }
 }
 
@@ -681,13 +681,13 @@ static void constrain_save_strings(save *match) {
 
 static void print_game_list(save match) {
     constrain_save_strings(&match);
-    printf("player1: %s\tplayer2: %s\t TIME:%s \t DATE:%s\n",
+    printf("Players: %s and %s\tSaved at %s on %s\n",
            match.bazikon1.user, match.bazikon2.user, match.saat, match.tarikh);
     if (match.vaziyat_bazi == 10) {
-        printf("nobat %s ast.\n",
+        printf("Next turn: %s.\n",
                match.nobat % 2 == 0 ? match.bazikon1.user : match.bazikon2.user);
     } else {
-        printf("in bazi be payan reside. \t%s barande shode ast.\n",
+        printf("Finished. Winner: %s.\n",
                match.vaziyat_bazi == 1 ? match.bazikon1.user : match.bazikon2.user);
     }
 }
@@ -812,7 +812,7 @@ static void score_board(FILE *users) {
     rewind(users);
     size_t count = fread(scores, sizeof(scores[0]), MAX_PLAYER, users);
     qsort(scores, count, sizeof(scores[0]), compare_scores);
-    printf("   %-30s %s\n", "USER", "SEKE");
+    printf("   %-30s %s\n", "PLAYER", "POINTS");
     for (size_t i = 0; i < count; i++) {
         scores[i].user[MAX_USER - 1] = '\0';
         printf("%d) %-30s %d\n", (int)i + 1, scores[i].user, scores[i].seke);
@@ -841,14 +841,14 @@ static void resume_game(FILE *users, FILE *matches, FILE *completed,
                         FILE *fleet1, FILE *fleet2, bool last) {
     int count = print_save_file(matches);
     if (count == 0) {
-        puts("savei vojod nadarad.");
+        puts("No saved games.");
         pause_screen();
         return;
     }
 
     int index = count;
     if (!last) {
-        puts("shomare bazi morede nazar ra vared konid (baraye bargasht -1):");
+        puts("Enter a saved game number or -1 to go back.");
         index = read_number();
         if (index == -1) {
             return;
@@ -946,7 +946,7 @@ int main(void) {
                 break;
             case 6:
                 score_board(users);
-                puts("tarikhche bazihaye tamam shode:");
+                puts("Completed games:");
                 print_save_file(completed);
                 pause_screen();
                 break;
