@@ -55,8 +55,6 @@ save save_bazi;
 player player1;
 player player2;
 player bot;
-player player1_load;
-player player2_load;
 
 static bool interactive_console(void) {
 #ifdef _WIN32
@@ -141,6 +139,14 @@ keshti *create_keshti(int size) {
         ship->khod_kashti[i] = 'K';
     }
     return ship;
+}
+
+static void free_fleet(player *owner) {
+    while (owner->head != NULL) {
+        keshti *ship = owner->head;
+        owner->head = ship->next;
+        free(ship);
+    }
 }
 
 void sakhte_keshtiha(player*bazikon){
@@ -666,317 +672,296 @@ int game_loop_bot(player**bazikon1,player**bazikon2){
 }
 
 
-void print_game_list(save bazi){
-    printf("player1: %s\tplayer2: %s\t TIME:%s \t DATE:%s\n",bazi.bazikon1.user,bazi.bazikon2.user,bazi.saat,bazi.tarikh);
-    if (bazi.vaziyat_bazi != 10){
-        printf("in bazi be payan reside.\t");
-        if (bazi.vaziyat_bazi==1){
-            printf("%s barande shode ast.\n",bazi.bazikon1.user);
+static void constrain_save_strings(save *match) {
+    match->bazikon1.user[MAX_USER - 1] = '\0';
+    match->bazikon2.user[MAX_USER - 1] = '\0';
+    match->saat[sizeof(match->saat) - 1] = '\0';
+    match->tarikh[sizeof(match->tarikh) - 1] = '\0';
+}
+
+static void print_game_list(save match) {
+    constrain_save_strings(&match);
+    printf("player1: %s\tplayer2: %s\t TIME:%s \t DATE:%s\n",
+           match.bazikon1.user, match.bazikon2.user, match.saat, match.tarikh);
+    if (match.vaziyat_bazi == 10) {
+        printf("nobat %s ast.\n",
+               match.nobat % 2 == 0 ? match.bazikon1.user : match.bazikon2.user);
+    } else {
+        printf("in bazi be payan reside. \t%s barande shode ast.\n",
+               match.vaziyat_bazi == 1 ? match.bazikon1.user : match.bazikon2.user);
+    }
+}
+
+static int print_save_file(FILE *matches) {
+    save record;
+    int count = 0;
+    rewind(matches);
+    while (fread(&record, sizeof(record), 1, matches) == 1) {
+        printf("%d) ", ++count);
+        print_game_list(record);
+    }
+    return count;
+}
+
+static bool read_saved_game(FILE *matches, int index, save *record) {
+    if (index < 1 ||
+        fseek(matches, (long)(index - 1) * (long)sizeof(*record), SEEK_SET) != 0 ||
+        fread(record, sizeof(*record), 1, matches) != 1 ||
+        record->vaziyat_bazi != 10) {
+        return false;
+    }
+    constrain_save_strings(record);
+    record->bazikon1.head = NULL;
+    record->bazikon2.head = NULL;
+    return true;
+}
+
+static bool save_linked_list(FILE *file, const player *owner) {
+    const keshti separator = {0};
+    if (fwrite(&separator, sizeof(separator), 1, file) != 1) {
+        return false;
+    }
+    for (const keshti *ship = owner->head; ship != NULL; ship = ship->next) {
+        keshti record = *ship;
+        record.next = NULL;
+        if (fwrite(&record, sizeof(record), 1, file) != 1) {
+            return false;
         }
-        else{
-            printf("%s barande shode ast.\n",bazi.bazikon2.user);
+    }
+    return fflush(file) == 0;
+}
+
+static bool load_fleet(FILE *file, player *owner, int index) {
+    rewind(file);
+    keshti record;
+    for (int section = 0; section < index;) {
+        if (fread(&record, sizeof(record), 1, file) != 1) {
+            return false;
+        }
+        if (record.size == 0) {
+            section++;
         }
     }
-    else{
-        if (bazi.nobat%2==0){printf("nobat %s ast\n",bazi.bazikon1.user);}
-        else{printf("nobat %s ast.\n",bazi.bazikon2.user);}
-    }
 
-}
-
-int print_save_file(FILE*fsave){//شماره آخرین بازی را بر میگرداند.
-    save a;
-    int i=1;
-    rewind(fsave);
-    while (fread(&a,sizeof(save),1,fsave)>0){
-        printf("%d)",i);
-        print_game_list(a);
-        i++;
-    }
-    return i-1;
-}
-
-
-save entekhab_bazi(FILE*fsave,int n){
-    save a;
-    fseek(fsave,(n-1)*sizeof(save),SEEK_SET);
-    fread(&a,sizeof(save),1,fsave);
-    return a;
-}
-
-
-void save_linked_list(FILE*fkeshti1,player bazikon1){
-    keshti a;
-    a.size=0;
-    keshti *curr1 = bazikon1.head;
-    fseek(fkeshti1,0,SEEK_END);
-    fwrite(&a,sizeof(keshti),1,fkeshti1);
-    while (curr1!=NULL){
-        a = *curr1;
-        fwrite(&a,sizeof(keshti),1,fkeshti1);
-        curr1=curr1->next;
-    }
-}
-
-void match_kardan_linkedlist_az_file(FILE*fkeshti,player*bazikon,int adad){
-    int k=0;
-    keshti a;
-    bazikon->head=create_keshti(0);
-    keshti *curr=bazikon->head;
-    while (k!=adad){
-        fread(&a,sizeof(keshti),1,fkeshti);
-        if (a.size == 0){k++;}
-    }
-    while (fread(&a,sizeof(keshti),1,fkeshti)>0 ){
-        if (a.size==0){ break;}
-        keshti *temp=create_keshti(a.size);
-        if (temp==NULL){exit(-1);}
-        for (int i = 0; i <a.size ; i++) {
-            temp->k[i]=a.k[i];
+    keshti **next = &owner->head;
+    int ships = 0;
+    while (fread(&record, sizeof(record), 1, file) == 1 && record.size != 0) {
+        if (record.size < 1 || record.size > MAX_SIZE_KASHTI || ships == 10) {
+            free_fleet(owner);
+            return false;
         }
-        curr->next=temp;
-        curr=curr->next;
-    }
-    bazikon->head=bazikon->head->next;
-}
-
-void print_file(FILE*fkeshti){
-    keshti a;
-    while (fread(&a,sizeof(keshti),1,fkeshti)>0){
-        printf("%d ",a.size);
-        for (int i = 0; i <a.size ; i++) {
-            printf("%d %d ! ",a.k[i].satr,a.k[i].soton);
+        for (int i = 0; i < record.size; i++) {
+            mokhtasat cell = record.k[i];
+            if (!on_board(cell.satr, cell.soton) ||
+                owner->naghshe[cell.satr][cell.soton][0] != 'K') {
+                free_fleet(owner);
+                return false;
+            }
         }
-        printf("\n");
+        *next = create_keshti(record.size);
+        for (int i = 0; i < record.size; i++) {
+            (*next)->k[i] = record.k[i];
+        }
+        next = &(*next)->next;
+        ships++;
     }
+    return !ferror(file) && ships > 0;
 }
 
-void save_kardan(FILE*fsave,player bazikon1,player bazikon2){
-    save_bazi.bazikon1=bazikon1;
-    save_bazi.bazikon2=bazikon2;
-    save_bazi.nobat=nobat;
-    strcpy(save_bazi.saat,__TIME__);
-    strcpy(save_bazi.tarikh,__DATE__);
-    fseek(fsave,0,SEEK_END);
-    fwrite(&save_bazi,sizeof(save),1,fsave);
+static bool save_kardan(FILE *matches, player first, player second) {
+    first.head = NULL;
+    second.head = NULL;
+    save_bazi.bazikon1 = first;
+    save_bazi.bazikon2 = second;
+    save_bazi.nobat = nobat;
+    time_t now = time(NULL);
+    const struct tm *local = localtime(&now);
+    strcpy(save_bazi.tarikh, "unknown");
+    strcpy(save_bazi.saat, "unknown");
+    if (local != NULL) {
+        strftime(save_bazi.tarikh, sizeof(save_bazi.tarikh), "%Y-%m-%d", local);
+        strftime(save_bazi.saat, sizeof(save_bazi.saat), "%H:%M:%S", local);
+    }
+    return fwrite(&save_bazi, sizeof(save_bazi), 1, matches) == 1 && fflush(matches) == 0;
 }
 
-void update_user(FILE *fuser,player *bazikon){/// مشکل دارد
-    player temp;
-    fclose(fuser);
-    fuser=fopen("user.bin","r+b");
-    if (fuser==NULL){exit(-100);}
-    int i=0;
-    fread(&temp,sizeof(temp),1,fuser);
-    while (strcmp(temp.user,bazikon->user)!=0){
-        fread(&temp,sizeof(temp),1,fuser);
-        i++;
+static bool update_user(FILE *users, const player *owner) {
+    rewind(users);
+    player record;
+    while (fread(&record, sizeof(record), 1, users) == 1) {
+        record.user[MAX_USER - 1] = '\0';
+        if (strcmp(record.user, owner->user) == 0) {
+            record.seke += owner->seke;
+            record.head = NULL;
+            return fseek(users, -(long)sizeof(record), SEEK_CUR) == 0 &&
+                   fwrite(&record, sizeof(record), 1, users) == 1 &&
+                   fflush(users) == 0;
+        }
     }
-    bazikon->seke+=temp.seke;
-    fseek(fuser,i*sizeof(player),SEEK_SET);
-    fwrite(bazikon,sizeof(player),1,fuser);
-    bazikon->seke=0;
-    fclose(fuser);
+    return false;
 }
 
-int compare(const void*i1,const void*i2){
-    player a= *((const player*)i1);
-    player b= *((const player*)i2);
-    return a.seke>b.seke?-1:(a.seke==b.seke)?0:1;
+static int compare_scores(const void *left, const void *right) {
+    const player *a = left;
+    const player *b = right;
+    return (b->seke > a->seke) - (b->seke < a->seke);
 }
 
-void score_board(FILE*fuser){
-    player a[MAX_PLAYER];
-    player temp;
-    rewind(fuser);
-    int i=0;
-    while (fread(&temp,sizeof(player),1,fuser)>0){
-        a[i]=temp;
-        i++;
+static void score_board(FILE *users) {
+    player scores[MAX_PLAYER];
+    rewind(users);
+    size_t count = fread(scores, sizeof(scores[0]), MAX_PLAYER, users);
+    qsort(scores, count, sizeof(scores[0]), compare_scores);
+    printf("   %-30s %s\n", "USER", "SEKE");
+    for (size_t i = 0; i < count; i++) {
+        scores[i].user[MAX_USER - 1] = '\0';
+        printf("%d) %-30s %d\n", (int)i + 1, scores[i].user, scores[i].seke);
     }
-    qsort(a,i,sizeof(player),compare);
-    printf("   %-30s %s\n","USER","SEKE");
-    for (int j = 0; j <i ; j++) {
-        printf("%d) %-30s %d\n",j+1,a[j].user,a[j].seke);
+    printf("\n");
+}
+
+static void finish_game(FILE *users, FILE *matches, FILE *completed,
+                        FILE *fleet1, FILE *fleet2, player *first, player *second) {
+    if (save_bazi.vaziyat_bazi == 10) {
+        if (!save_linked_list(fleet1, first) || !save_linked_list(fleet2, second) ||
+            !save_kardan(matches, *first, *second)) {
+            fputs("Could not save the game. Check the local data files.\n", stderr);
+            exit(EXIT_FAILURE);
+        }
+    } else if (!save_kardan(completed, *first, *second) || !update_user(users, first) ||
+               (strcmp(second->user, "BOT") != 0 && !update_user(users, second))) {
+        fputs("Could not record the completed game or update the scores.\n", stderr);
+        exit(EXIT_FAILURE);
     }
-    printf("\n\n\n\n");
+    free_fleet(first);
+    free_fleet(second);
+}
+
+static void resume_game(FILE *users, FILE *matches, FILE *completed,
+                        FILE *fleet1, FILE *fleet2, bool last) {
+    int count = print_save_file(matches);
+    if (count == 0) {
+        puts("savei vojod nadarad.");
+        pause_screen();
+        return;
+    }
+
+    int index = count;
+    if (!last) {
+        puts("shomare bazi morede nazar ra vared konid (baraye bargasht -1):");
+        index = read_number();
+        if (index == -1) {
+            return;
+        }
+    }
+
+    if (index < 1 || index > count || !read_saved_game(matches, index, &save_bazi)) {
+        puts("That saved game is unavailable.");
+        pause_screen();
+        return;
+    }
+    player first = save_bazi.bazikon1;
+    player second = save_bazi.bazikon2;
+    if (!load_fleet(fleet1, &first, index) || !load_fleet(fleet2, &second, index)) {
+        free_fleet(&first);
+        free_fleet(&second);
+        puts("Could not read both fleets from the saved game.");
+        pause_screen();
+        return;
+    }
+
+    nobat = save_bazi.nobat;
+    player *player_one = &first;
+    player *player_two = &second;
+    if (strcmp(second.user, "BOT") == 0) {
+        save_bazi.vaziyat_bazi = game_loop_bot(&player_one, &player_two);
+    } else {
+        save_bazi.vaziyat_bazi = gameloop(&player_one, &player_two);
+    }
+    finish_game(users, matches, completed, fleet1, fleet2, &first, &second);
+}
+
+static FILE *open_data_file(const char *name, const char *mode) {
+    FILE *file = fopen(name, mode);
+    if (file == NULL && errno == ENOENT && strcmp(mode, "r+b") == 0) {
+        file = fopen(name, "w+b");
+    }
+    if (file == NULL) {
+        perror(name);
+        exit(EXIT_FAILURE);
+    }
+    return file;
 }
 
 int main(void) {
     srand((unsigned)time(NULL));
-    lab:  ;
-    clear_screen();
-    FILE *fuser=fopen("user.bin","a+b");
-    FILE *fsave=fopen("save.bin","a+b");
-    FILE *fsave_tamam=fopen("save tamam.bin","a+b");
-    FILE *fkeshti1=fopen("fkeshti1.bin","a+b");
-    FILE *fkeshti2=fopen("fkeshti2.bin","a+b");
-    if (fuser==NULL||fsave==NULL||fsave_tamam==NULL||fkeshti1==NULL||fkeshti2==NULL){exit(-100);}
-    show();
-    save a;//برای چک کردن خالی بودن فایل save
-    int adad_switch;
-    int adad_akharin_bazi;
-    adad_switch = read_number();
-    clear_screen();
-    switch (adad_switch) {
-        case 1:
-            nobat = 0;
-            play_with_friend(fuser);
-            player *player11=&player1;
-            player *player22=&player2;
-            player1.seke=0;
-            player2.seke=0;
-            save_bazi.vaziyat_bazi=gameloop(&player11,&player22);
-            if (save_bazi.vaziyat_bazi == 10){
-                save_kardan(fsave,player1,player2);
-                fseek(fkeshti2,0,SEEK_END);
-                save_linked_list(fkeshti1,player1);
-                save_linked_list(fkeshti2,player2);
+    FILE *users = open_data_file("user.bin", "r+b");
+    FILE *matches = open_data_file("save.bin", "a+b");
+    FILE *completed = open_data_file("save tamam.bin", "a+b");
+    FILE *fleet1 = open_data_file("fkeshti1.bin", "a+b");
+    FILE *fleet2 = open_data_file("fkeshti2.bin", "a+b");
+
+    int choice;
+    do {
+        clear_screen();
+        show();
+        choice = read_number();
+        clear_screen();
+        switch (choice) {
+            case 1: {
+                nobat = 0;
+                play_with_friend(users);
+                player1.seke = 0;
+                player2.seke = 0;
+                player *first = &player1;
+                player *second = &player2;
+                save_bazi.vaziyat_bazi = gameloop(&first, &second);
+                finish_game(users, matches, completed, fleet1, fleet2, &player1, &player2);
+                break;
             }
-            else{
-                save_kardan(fsave_tamam,player1,player2);
-                update_user(fuser,&player1);
-                update_user(fuser,&player2);
-                //اپدیت سکه ها
+            case 2: {
+                nobat = 0;
+                strcpy(bot.user, "BOT");
+                bot.seke = 0;
+                sakhte_keshtiha(&bot);
+                place_original_bot_fleet(&bot);
+                player1 = chose_user(users);
+                player1.seke = 0;
+                create_board(&player1);
+                sakhte_keshtiha(&player1);
+                put_ships(&player1);
+                player *first = &player1;
+                player *second = &bot;
+                save_bazi.vaziyat_bazi = game_loop_bot(&first, &second);
+                finish_game(users, matches, completed, fleet1, fleet2, &player1, &bot);
+                break;
             }
-            break;
-        case 2:
-            nobat = 0;
-            strcpy(bot.user,"BOT");
-            bot.seke = 0;
-            sakhte_keshtiha(&bot);
-            place_original_bot_fleet(&bot);
-            player1=chose_user(fuser);
-            player1.seke=0;
-            create_board(&player1);
-            sakhte_keshtiha(&player1);
-            put_ships(&player1);
-            player *player111=&player1;
-            player *player222=&bot;
-            save_bazi.vaziyat_bazi=game_loop_bot(&player111,&player222);
-            if (save_bazi.vaziyat_bazi == 10){
-                save_kardan(fsave,player1,bot);
-                save_linked_list(fkeshti1,player1);
-                save_linked_list(fkeshti2,bot);
-            }
-            else{
-                save_kardan(fsave_tamam,player1,player2);
-                update_user(fuser,&player1);
-//                update_user(fuser,&bot);
-                //اپدیت سکه ها
-            }
-            break;
-        case 3:
-        lab7:
-            if (fread(&a,sizeof(save),1,fsave)<1){
-                printf("savei vojod nadarad.\n");
+            case 3:
+            case 4:
+                resume_game(users, matches, completed, fleet1, fleet2, choice == 4);
+                break;
+            case 5:
+                show5();
                 pause_screen();
-                goto lab;
-            }
-            print_save_file(fsave);
-            printf("shomare bazi morede nazar ra vared konid(baraye bargasht -1 ra vared konid): \n");
-            adad_switch = read_number();
-            if (adad_switch==-1){ goto lab;}
-            save_bazi=entekhab_bazi(fsave,adad_switch);
-            if (save_bazi.vaziyat_bazi!=10){
-                printf("in bazi be payan reside ast.\n"
-                       "bazi digari ra entekhab konid.\n");
-                goto lab7;
-            }
-            player1_load=save_bazi.bazikon1;
-            player2_load=save_bazi.bazikon2;
-            nobat=save_bazi.nobat;
-            match_kardan_linkedlist_az_file(fkeshti1,&player1_load,adad_switch);
-            match_kardan_linkedlist_az_file(fkeshti2,&player2_load,adad_switch);
-            player *player11_load = &player1_load;
-            player *player22_load = &player2_load;
-//            fclose(fsave);
-//            FILE *fsave=fopen("save.bin","a+b");
-            fseek(fsave,0,SEEK_END);
-            if (strcmp(player2_load.user,"BOT")==0){
-                save_bazi.vaziyat_bazi=game_loop_bot(&player11_load,&player22_load);
-            }
-            else {
-                save_bazi.vaziyat_bazi = gameloop(&player11_load, &player22_load);
-            }
-            if (save_bazi.vaziyat_bazi == 10){
-                save_kardan(fsave,player1_load,player2_load);
-                save_linked_list(fkeshti1,player1_load);
-                save_linked_list(fkeshti2,player2_load);
-            }
-            else{
-                save_kardan(fsave_tamam,player1_load,player2_load);
-                update_user(fuser,&player1_load);
-                if (strcmp(player2_load.user,"BOT")!=0) {
-                    update_user(fuser, &player2_load);
-                }
-                //اپدیته سکه ها
-            }
-            break;
-        case 4://load last game
-            if (fread(&a,sizeof(save),1,fsave)<1){
-                printf("savei vojod nadarad.\n");
+                break;
+            case 6:
+                score_board(users);
+                puts("tarikhche bazihaye tamam shode:");
+                print_save_file(completed);
                 pause_screen();
-                goto lab;
-            }
-            adad_akharin_bazi=print_save_file(fsave);
-            save_bazi=entekhab_bazi(fsave,adad_akharin_bazi);
-//            if (save_bazi.vaziyat_bazi!=10){
-//                printf("in bazi be payan reside ast.\n"
-//                       "bazi digari ra entekhab konid.\n");
-//                goto lab7;
-//            }
-            player1_load=save_bazi.bazikon1;
-            player2_load=save_bazi.bazikon2;
-            nobat=save_bazi.nobat;
+                break;
+            case 7:
+                break;
+            default:
+                puts("Choose a menu option from 1 to 7.");
+                pause_screen();
+        }
+    } while (choice != 7);
 
-            match_kardan_linkedlist_az_file(fkeshti1,&player1_load,adad_akharin_bazi);
-            match_kardan_linkedlist_az_file(fkeshti2,&player2_load,adad_akharin_bazi);
-            player11_load = &player1_load;
-            player22_load = &player2_load;
-//            fclose(fsave);
-//            FILE *fsave=fopen("save.bin","a+b");
-            fseek(fsave,0,SEEK_END);
-            if (strcmp(player2_load.user,"BOT")==0){
-                save_bazi.vaziyat_bazi=game_loop_bot(&player11_load,&player22_load);
-            }
-            else {
-                save_bazi.vaziyat_bazi = gameloop(&player11_load, &player22_load);
-            }
-            if (save_bazi.vaziyat_bazi == 10){
-                save_kardan(fsave,player1_load,player2_load);
-                save_linked_list(fkeshti1,player1_load);
-                save_linked_list(fkeshti2,player2_load);
-            }
-            else{
-                save_kardan(fsave_tamam,player1_load,player2_load);
-                update_user(fuser,&player1_load);
-
-                if (strcmp(player2_load.user,"BOT")!=0) {
-                    update_user(fuser, &player2_load);
-                }
-                //اپدیته سکه ها
-            }
-            break;
-        case 5://setting
-            show5();
-            pause_screen();
-            break;
-        case 6://scoreboard
-            score_board(fuser);
-            printf("tarikhche bazihaye tamam shode: \n");
-            print_save_file(fsave_tamam);
-            printf("\n\n\n\n");
-            pause_screen();
-            break;
-        case 7: //exit
-            exit(10);
-
-    }
-    fclose(fkeshti1);
-    fclose(fkeshti2);
-    fclose(fsave_tamam);
-    fclose(fuser);
-    fclose(fsave);
-    goto lab;
+    fclose(fleet2);
+    fclose(fleet1);
+    fclose(completed);
+    fclose(matches);
+    fclose(users);
+    return EXIT_SUCCESS;
 }
