@@ -48,7 +48,6 @@ typedef struct {
 
 
 void show11(void);
-void delete_linked_list(player**harif,player *bazikon,int adad_delete);
 void print_linked_list(player bazikon);
 ///global متغیر های
 int nobat;
@@ -130,7 +129,6 @@ static void pause_screen(void) {
 }
 
 
-
 keshti *create_keshti(int size) {
     keshti *ship = calloc(1, sizeof(*ship));
     if (ship == NULL) {
@@ -191,39 +189,35 @@ void create_board(player *bazikon){
 
 
 
-bool ghabel_jaygozari_bodan_kashtiha(player*bazikon,int ebteda_satr,int ebteda_soton,int enteha_satr,int enteha_soton,int size){
-    if (ebteda_satr<0||ebteda_satr>9||ebteda_soton<0||ebteda_soton>9||enteha_satr<0||enteha_satr>9||enteha_soton<0||enteha_soton>9){return false;}
-    if (bazikon->naghshe[ebteda_satr][ebteda_soton][0]=='W'||bazikon->naghshe[ebteda_satr][ebteda_soton][0]=='K'){return false;}
-    if (size==1){
-        if (ebteda_satr<0||ebteda_satr>9||ebteda_soton>9||ebteda_satr<0){return false;}
-        else{return true;}
+
+static int minimum(int a, int b) {
+    return a < b ? a : b;
+}
+
+static bool on_board(int row, int column) {
+    return row >= 0 && row < NAGHSHE && column >= 0 && column < NAGHSHE;
+}
+
+static bool can_place_ship(const player *owner, int start_row, int start_column,
+                           int end_row, int end_column, int size) {
+    if (!on_board(start_row, start_column) || !on_board(end_row, end_column)) {
+        return false;
     }
-    if (bazikon->naghshe[enteha_satr][enteha_soton][0]=='W'||bazikon->naghshe[enteha_satr][enteha_soton][0]=='K'){return false;}
-    else{
-        if (ebteda_satr<0||ebteda_satr>9||ebteda_soton>9||ebteda_satr<0||enteha_satr<0||enteha_satr>9||enteha_soton<0||enteha_soton>9){return false;}
-        if ((ebteda_satr!=enteha_satr) && (enteha_soton!=ebteda_soton)){return false;}
-        else{
-            if (ebteda_satr==enteha_satr){
-                if ((abs(enteha_soton-ebteda_soton))==size-1){
-                    return true;
-                }
-                else{return false;}
-            }
-            else if (ebteda_soton == enteha_soton){
-                if ((abs(enteha_satr-ebteda_satr))==size-1){
-                    return true;
-                }
-                else{return false;}
-            }
+    int height = abs(end_row - start_row);
+    int width = abs(end_column - start_column);
+    if ((height != 0 && width != 0) || height + width != size - 1) {
+        return false;
+    }
+    int row = minimum(start_row, end_row);
+    int column = minimum(start_column, end_column);
+    for (int i = 0; i < size; i++) {
+        if (owner->naghshe[row + (height ? i : 0)][column + (width ? i : 0)][0] != '-') {
+            return false;
         }
     }
-    return false;
+    return true;
 }
-//تشخیص درست بودن یا نبودن خونه های کشتی
-int minimum(int a,int b){
-    if (a>b){return b;}
-    else{return a;}
-}
+
 void gharar_dadan_w_atraf_keshtiha(player*bazikon){
     for (int i = 0; i <NAGHSHE ; i++) {
         for (int j = 0; j <NAGHSHE ; j++) {
@@ -240,176 +234,125 @@ void gharar_dadan_w_atraf_keshtiha(player*bazikon){
 }
 
 
-void put_ships(player*bazikon){
-    show11();
-    int adad_switch;
-    adad_switch = read_number();
-    clear_screen();
-    keshti *curr=bazikon->head;
-    int satr_ebteda,soton_ebteda,soton_enteha,satr_enteha;
-    switch (adad_switch) {
-        case 1:
-            break;
-        case 2:
-            for (int i = 0; i <4 ; i++) {
-                lab1:
-                print_naghshe(bazikon->naghshe,0);
-                printf("kashti be tol 1:\n");
-                printf("\tsatr: ");
-                satr_ebteda = read_number();
-                printf("\tsoton: ");
-                soton_ebteda = read_number();
-                clear_screen();
-                if (ghabel_jaygozari_bodan_kashtiha(bazikon,satr_ebteda,soton_ebteda,satr_ebteda,soton_ebteda,1)){
-                    bazikon->naghshe[satr_ebteda][soton_ebteda][0]='K';
-                    curr->k[0].satr=satr_ebteda;
-                    curr->k[0].soton=soton_ebteda;
-                    curr=curr->next;
-                    gharar_dadan_w_atraf_keshtiha(bazikon);
-                }
-                else{
-                    clear_screen();
-                    printf("in mahal ghabel jay gozari nist.\n");
-                    goto lab1;
-                }
-            }
-            for (int j = 0; j <3 ; j++) {
-                lab2:
-                print_naghshe(bazikon->naghshe,0);
-                printf("kashti be tol 2:\n");
-                printf("\tsatre ebteda: ");
-                satr_ebteda = read_number();
-                printf("\tsoton ebteda: ");
-                soton_ebteda = read_number();
-                printf("\tsatre enteha: ");
-                satr_enteha = read_number();
-                printf("\tsoton enteha: ");
-                soton_enteha = read_number();
-                clear_screen();
-                if (ghabel_jaygozari_bodan_kashtiha(bazikon,satr_ebteda,soton_ebteda,satr_enteha,soton_enteha,2)){
-                    bazikon->naghshe[satr_ebteda][soton_ebteda][0]='K';
-                    bazikon->naghshe[satr_enteha][soton_enteha][0]='K';
-                    curr->k[0].satr=satr_ebteda;
-                    curr->k[0].soton=soton_ebteda;
-                    curr->k[1].soton=soton_enteha;
-                    curr->k[1].satr=satr_enteha;
-                    curr=curr->next;
-                    // وصل کردن کشتی به لینک لیست اضافه شود
-                    gharar_dadan_w_atraf_keshtiha(bazikon);
-                }
-                else{
-                    clear_screen();
-                    printf("in mahal ghabel jay gozari nist.\n");
-                    goto lab2;
-                }
-            }
-            for (int k = 0; k <2 ; k++) {
-                lab3:
-                print_naghshe(bazikon->naghshe,0);
-                printf("kashti be tol 3:\n");
-                printf("\tsatre ebteda: ");
-                satr_ebteda = read_number();
-                printf("\tsoton ebteda: ");
-                soton_ebteda = read_number();
-                printf("\tsatre enteha: ");
-                satr_enteha = read_number();
-                printf("\tsoton enteha: ");
-                soton_enteha = read_number();
-                clear_screen();
-                if (ghabel_jaygozari_bodan_kashtiha(bazikon,satr_ebteda,soton_ebteda,satr_enteha,soton_enteha,3)){
-                    int j=0;
-                    if (satr_enteha == satr_ebteda){
-                        for (int i = minimum(soton_ebteda,soton_enteha); i <minimum(soton_ebteda,soton_enteha)+3 ; j++,i++) {
-                            bazikon->naghshe[satr_ebteda][i][0]='K';
-                            curr->k[j].satr=satr_ebteda;
-                            curr->k[j].soton=i;
-                        }
-                    }
-                    else{
-                        for (int i = minimum(satr_ebteda,satr_enteha); i <minimum(satr_ebteda,satr_enteha)+3 ; j++,i++) {
-                            bazikon->naghshe[i][soton_enteha][0]='K';
-                            curr->k[j].satr=i;
-                            curr->k[j].soton=soton_ebteda;
-                        }
-                    }
-                    curr=curr->next;
-                    gharar_dadan_w_atraf_keshtiha(bazikon);
-                }
-                else{
-                    clear_screen();
-                    printf("in mahal ghabel jay gozari nist.\n");
-                    goto lab3;
-                }
-            }
-            for (int l = 0; l <1 ; l++) {
-                lab4:
-                print_naghshe(bazikon->naghshe,0);
-                printf("kashti be tol 5:\n");
-                printf("\tsatre ebteda: ");
-                satr_ebteda = read_number();
-                printf("\tsoton ebteda: ");
-                soton_ebteda = read_number();
-                printf("\tsatre enteha: ");
-                satr_enteha = read_number();
-                printf("\tsoton enteha: ");
-                soton_enteha = read_number();
-                clear_screen();
-                if (ghabel_jaygozari_bodan_kashtiha(bazikon,satr_ebteda,soton_ebteda,satr_enteha,soton_enteha,5)){
-                    int j=0;
-                    if (satr_enteha==satr_ebteda){
-                        for (int i = minimum(soton_ebteda,soton_enteha); i <minimum(soton_ebteda,soton_enteha)+5 ; j++,i++) {
-                            bazikon->naghshe[satr_ebteda][i][0]='K';
-                            curr->k[j].satr=satr_ebteda;
-                            curr->k[j].soton=i;
-                        }
-                    }
-                    else{
-                        for (int i = minimum(satr_ebteda,satr_enteha); i <minimum(satr_ebteda,satr_enteha)+5 ; j++,i++) {
-                            bazikon->naghshe[i][soton_enteha][0]='K';
-                            curr->k[j].satr=i;
-                            curr->k[j].soton=soton_ebteda;
-                        }
-                    }
 
-                    curr=curr->next;
-                    gharar_dadan_w_atraf_keshtiha(bazikon);
-                }
-                else{
-                    clear_screen();
-                    printf("in mahal ghabel jay gozari nist.\n");
-                    goto lab4;
-                }
-            }
+static void place_ship(player *owner, keshti *ship, int start_row, int start_column,
+                       int end_row, int end_column) {
+    int row = minimum(start_row, end_row);
+    int column = minimum(start_column, end_column);
+    for (int i = 0; i < ship->size; i++) {
+        int r = row + (start_row != end_row ? i : 0);
+        int c = column + (start_column != end_column ? i : 0);
+        owner->naghshe[r][c][0] = 'K';
+        ship->k[i] = (mokhtasat){r, c};
+    }
+    gharar_dadan_w_atraf_keshtiha(owner);
+}
 
-
+static void place_original_bot_fleet(player *owner) {
+    /* Ship endpoints from the original coursework's bot data files. */
+    static const int fleet[][4] = {
+        {0, 0, 0, 0}, {9, 9, 9, 9}, {9, 0, 9, 0}, {0, 9, 0, 9},
+        {5, 5, 6, 5}, {5, 0, 5, 1}, {7, 0, 7, 1},
+        {9, 2, 9, 4}, {7, 7, 7, 9}, {3, 3, 7, 3}
+    };
+    create_board(owner);
+    keshti *ship = owner->head;
+    for (size_t i = 0; i < sizeof(fleet) / sizeof(fleet[0]); i++, ship = ship->next) {
+        place_ship(owner, ship, fleet[i][0], fleet[i][1], fleet[i][2], fleet[i][3]);
     }
 }
-//قراردادن کشتی ها
 
-void show(){
+static void place_ships_automatically(player *owner) {
+    for (int layout = 0; layout < 20; layout++) {
+        create_board(owner);
+        keshti *ship = owner->head;
+        for (; ship != NULL; ship = ship->next) {
+            bool placed = false;
+            for (int attempt = 0; attempt < 400 && !placed; attempt++) {
+                int row = rand() % NAGHSHE;
+                int column = rand() % NAGHSHE;
+                bool horizontal = rand() % 2;
+                int end_row = row + (horizontal ? 0 : ship->size - 1);
+                int end_column = column + (horizontal ? ship->size - 1 : 0);
+                if (can_place_ship(owner, row, column, end_row, end_column, ship->size)) {
+                    place_ship(owner, ship, row, column, end_row, end_column);
+                    placed = true;
+                }
+            }
+            if (!placed) {
+                break;
+            }
+        }
+        if (ship == NULL) {
+            return;
+        }
+    }
+    place_original_bot_fleet(owner);
+}
+
+void put_ships(player *owner) {
+    int choice;
+    do {
+        show11();
+        choice = read_number();
+    } while (choice != 1 && choice != 2);
+    clear_screen();
+    if (choice == 1) {
+        place_ships_automatically(owner);
+        return;
+    }
+
+    for (keshti *ship = owner->head; ship != NULL; ship = ship->next) {
+        for (;;) {
+            print_naghshe(owner->naghshe, 0);
+            printf("kashti be tol %d:\n", ship->size);
+            printf(ship->size == 1 ? "\tsatr: " : "\tsatre ebteda: ");
+            int row = read_number();
+            printf(ship->size == 1 ? "\tsoton: " : "\tsoton ebteda: ");
+            int column = read_number();
+            int end_row = row;
+            int end_column = column;
+            if (ship->size > 1) {
+                printf("\tsatre enteha: ");
+                end_row = read_number();
+                printf("\tsoton enteha: ");
+                end_column = read_number();
+            }
+            clear_screen();
+            if (can_place_ship(owner, row, column, end_row, end_column, ship->size)) {
+                place_ship(owner, ship, row, column, end_row, end_column);
+                break;
+            }
+            puts("in mahal ghabel jay gozari nist.");
+        }
+    }
+}
+
+void show(void) {
     printf("1. Play with a Friend\n"
            "2. Play with bot\n"
            "3. Load game\n"
            "4. Load last game\n"
-           "5. Settings\n"
+           "5. Settings (placeholder)\n"
            "6. Score Board\n"
            "7. Exit\n");
 }//منو اصلی
-void show1(){
+void show1(void) {
     printf("choose user\n"
            "\t1. choose from available users\n"
            "\t2. new user\n");
 }//منو گزینه یک
-void show11(){
+void show11(void) {
     printf("2. put ships\n"
            "\t1. Auto\n"
            "\t2. Manual\n");
 }//ادامه منو
-void show5(){
+void show5(void) {
     printf("\t1. ships \n"
            "\t2. map size\n"
            "\t3. theme (bonus)\n");
 }//منو تنطیمات
+
 
 
 static bool available_name(FILE *users, const char *name) {
@@ -547,46 +490,29 @@ void print_linked_list(player bazikon){
     }
 }///برای دیباگ کردن
 
-void gharar_dadan_C_ha(player**harif,player *bazikon){
-    keshti *curr=(*harif)->head;
-    int k=0;
-    while (curr!=NULL){
-        int j=0;
-        for (int i = 0; i <curr->size ; i++) {
-            if ((*harif)->naghshe[curr->k[i].satr][curr->k[i].soton][1]=='S'){j++;}
-            if (j==curr->size){
-                for (int l = 0; l <curr->size ; l++) {
-                    (*harif)->naghshe[curr->k[l].satr][curr->k[l].soton][1]='C';
-                }
-                delete_linked_list(harif,bazikon,k);
-            }
-        }
-        curr=curr->next;
-        k++;
-    }
-}
-void delete_linked_list(player**harif,player *bazikon,int adad_delete){//adad_delete از صفر شروع مییشود//
-    keshti *curr=(*harif)->head;
-    keshti *a=(*harif)->head->next;
-    for (int i = 0; i <adad_delete-1 ; i++) {
-        curr=curr->next;
-        a=a->next;
-    }
-    if (adad_delete==0){
-        (*harif)->head=a;
-        if (curr->size==1){bazikon->seke+=25;}
-        else if(curr->size==2){bazikon->seke+=12;}
-        else if(curr->size==3){bazikon->seke+=8;}
-        else if(curr->size==5){bazikon->seke+=5;}
-    }
-    else{
-        curr->next=a->next;
-        if (a->size==1){bazikon->seke+=25;}
-        else if(a->size==2){bazikon->seke+=12;}
-        else if(a->size==3){bazikon->seke+=8;}
-        else if(a->size==5){bazikon->seke+=5;}
-    }
 
+void gharar_dadan_C_ha(player **harif, player *bazikon) {
+    static const int score_by_size[] = {0, 25, 12, 8, 0, 5};
+    keshti **next_ship = &(*harif)->head;
+    while (*next_ship != NULL) {
+        keshti *ship = *next_ship;
+        int hits = 0;
+        for (int i = 0; i < ship->size; i++) {
+            mokhtasat cell = ship->k[i];
+            hits += (*harif)->naghshe[cell.satr][cell.soton][1] == 'S';
+        }
+        if (hits != ship->size) {
+            next_ship = &ship->next;
+            continue;
+        }
+        for (int i = 0; i < ship->size; i++) {
+            mokhtasat cell = ship->k[i];
+            (*harif)->naghshe[cell.satr][cell.soton][1] = 'C';
+        }
+        bazikon->seke += score_by_size[ship->size];
+        *next_ship = ship->next;
+        free(ship);
+    }
 }
 
 bool emal_taghir_dar_khane_entekhab_shode(player*harif ,int satr,int soton){//در صورتی که خانه انتخاب شده کشتی باشد true بر میگرداند.
@@ -598,10 +524,7 @@ bool emal_taghir_dar_khane_entekhab_shode(player*harif ,int satr,int soton){//د
         harif->naghshe[satr][soton][1]='S';
         return true;
     }
-    if (harif->naghshe[satr][soton][0]=='-'){
-        harif->naghshe[satr][soton][1]='x';
-        return false;
-    }
+    harif->naghshe[satr][soton][1]='x';
     return false;
 }
 int gameloop(player **bazikon1,player **bazikon2){//وضعیت بازی را نشان میدهد.
@@ -662,10 +585,8 @@ int gameloop(player **bazikon1,player **bazikon2){//وضعیت بازی را ن�
 
 mokhtasat entekhab_khane_bot(){
     mokhtasat a;
-    time_t t = time(NULL);
-    srand(t);
-    a.satr=rand()%10;
-    a.soton=rand()%10;
+    a.satr=rand()%NAGHSHE;
+    a.soton=rand()%NAGHSHE;
     return a;
 }
 
@@ -881,26 +802,8 @@ void score_board(FILE*fuser){
     printf("\n\n\n\n");
 }
 
-void load_bot(FILE*fbot,FILE*fkeshti_bot){
-    fread(&bot,sizeof(player),1,fbot);
-    match_kardan_linkedlist_az_file(fkeshti_bot,&bot,1);
-}
-
-void sakhte_bot(FILE*fbot,FILE*fkeshti_bot){
-    fbot=fopen("bot.bin","r+b");
-    fkeshti_bot=fopen("fkeshti bot.bin","r+b");
-    if (fkeshti_bot==NULL||fbot==NULL){exit(-100);}
-    strcpy(bot.user,"BOT");
-    bot.seke=0;
-    create_board(&bot);
-    sakhte_keshtiha(&bot);
-    put_ships(&bot);
-    fwrite(&bot,sizeof(player),1,fbot);
-    save_linked_list(fkeshti_bot,bot);
-}//بات را درست میکنه و در فایل ذخیره میکند تا در بازی با بات از آن استفاده کند.
-//کاربر نیازی به این تابع ندارد.
-
-int main() {
+int main(void) {
+    srand((unsigned)time(NULL));
     lab:  ;
     clear_screen();
     FILE *fuser=fopen("user.bin","a+b");
@@ -908,9 +811,7 @@ int main() {
     FILE *fsave_tamam=fopen("save tamam.bin","a+b");
     FILE *fkeshti1=fopen("fkeshti1.bin","a+b");
     FILE *fkeshti2=fopen("fkeshti2.bin","a+b");
-    FILE *fbot=fopen("bot.bin","r+b");
-    FILE *fkeshti_bot=fopen("fkeshti bot.bin","r+b");
-    if (fuser==NULL||fsave==NULL||fsave_tamam==NULL||fkeshti1==NULL||fkeshti2==NULL||fbot==NULL||fkeshti_bot==NULL){exit(-100);}
+    if (fuser==NULL||fsave==NULL||fsave_tamam==NULL||fkeshti1==NULL||fkeshti2==NULL){exit(-100);}
     show();
     save a;//برای چک کردن خالی بودن فایل save
     int adad_switch;
@@ -919,6 +820,7 @@ int main() {
     clear_screen();
     switch (adad_switch) {
         case 1:
+            nobat = 0;
             play_with_friend(fuser);
             player *player11=&player1;
             player *player22=&player2;
@@ -939,7 +841,11 @@ int main() {
             }
             break;
         case 2:
-            load_bot(fbot,fkeshti_bot);
+            nobat = 0;
+            strcpy(bot.user,"BOT");
+            bot.seke = 0;
+            sakhte_keshtiha(&bot);
+            place_original_bot_fleet(&bot);
             player1=chose_user(fuser);
             player1.seke=0;
             create_board(&player1);
@@ -1067,8 +973,6 @@ int main() {
             exit(10);
 
     }
-    fclose(fkeshti_bot);
-    fclose(fbot);
     fclose(fkeshti1);
     fclose(fkeshti2);
     fclose(fsave_tamam);
