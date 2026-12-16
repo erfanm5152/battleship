@@ -62,6 +62,10 @@ On a fresh profile, open the bot game and choose automatic placement. Shoot at r
 
 ![The restored Battleship view after loading a saved bot match](docs/save-resume.png)
 
+### Follow a two-cell ship through both hits
+
+The bundled bot board also has a two-cell ship at row 5, columns 0 and 1. From a fresh match with the same bot, enter `5` then `0` to reveal the first cell as `S` and retain the turn. Enter `5` then `1` to change both cells to `C`, mark nearby unrevealed water and earn 12 points. The first hit alone awards no points. If a full match ends in a loss, the game halves the losing player's match points before updating the profile.
+
 ## Coursework history
 
 The main branch follows the original 2021 coursework commits, with their messages translated into English. Their file snapshots, dates, and order are preserved. The original commit messages are available on [the historical branch](https://github.com/erfanm5152/battleship/tree/master). The later commits complete automatic placement, make a fresh checkout playable, and improve input and save handling.
