@@ -69,3 +69,7 @@ The bundled bot board also has a two-cell ship at row 5, columns 0 and 1. From a
 ## Coursework history
 
 The main branch follows the original 2021 coursework commits, with their messages translated into English. Their file snapshots, dates, and order are preserved. The original commit messages are available on [the historical branch](https://github.com/erfanm5152/battleship/tree/master). The later commits complete automatic placement, make a fresh checkout playable, and improve input and save handling.
+
+## License
+
+The original C implementation and its project documentation are licensed under the [MIT License](LICENSE).
